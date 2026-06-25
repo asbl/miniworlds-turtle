@@ -33,6 +33,8 @@ class RawTurtle(TNavigator, TPen):
         self._position = Vec2D(0, 0)
         self._heading = 0.0
         self._degrees = 360.0
+        self._initial_shape = shape
+        self._initial_visible = visible
         self._pendown = True
         self._pensize = 1
         self._pencolor = (0, 0, 0, 255)
@@ -63,6 +65,12 @@ class RawTurtle(TNavigator, TPen):
         self._actor.position = self.screen._to_world(self._position.x, self._position.y)
         self._actor.direction = self._heading
 
+    def _angle_to_radians(self, angle):
+        return float(angle) * math.tau / self._degrees
+
+    def _radians_to_angle(self, radians):
+        return radians * self._degrees / math.tau
+
     def _line_to(self, new_position):
         old_world = self.screen._to_world(self._position.x, self._position.y)
         new_world = self.screen._to_world(new_position.x, new_position.y)
@@ -77,7 +85,7 @@ class RawTurtle(TNavigator, TPen):
 
     def forward(self, distance):
         self._snapshot()
-        radians = math.radians(self._heading)
+        radians = self._angle_to_radians(self._heading)
         new_position = Vec2D(
             self._position.x + math.cos(radians) * distance,
             self._position.y + math.sin(radians) * distance,
@@ -146,7 +154,9 @@ class RawTurtle(TNavigator, TPen):
 
     def towards(self, x, y=None):
         tx, ty = as_xy(x, y)
-        return math.degrees(math.atan2(ty - self._position.y, tx - self._position.x)) % 360
+        return self._radians_to_angle(
+            math.atan2(ty - self._position.y, tx - self._position.x)
+        ) % self._degrees
 
     def distance(self, x, y=None):
         tx, ty = as_xy(x, y)
@@ -249,15 +259,17 @@ class RawTurtle(TNavigator, TPen):
         return tuple(self._poly_points or [])
 
     def circle(self, radius, extent=None, steps=None):
-        extent = 360 if extent is None else extent
-        steps = steps or max(12, int(abs(extent) / 6))
+        extent = self._degrees if extent is None else extent
+        if steps is not None and (not isinstance(steps, int) or steps <= 0):
+            raise ValueError("steps must be a positive integer")
+        steps = steps or max(12, int(abs(extent) / self._degrees * 60))
         start_heading = self._heading
-        step_length = 2 * math.pi * abs(radius) * abs(extent) / 360 / steps
+        step_length = math.tau * abs(radius) * abs(extent) / self._degrees / steps
         step_angle = extent / steps
         for _ in range(steps):
             self.forward(step_length)
             self.left(step_angle if radius >= 0 else -step_angle)
-        self._heading = start_heading + extent
+        self._heading = start_heading + (extent if radius >= 0 else -extent)
         self._sync_actor()
 
     def dot(self, size=None, *color):
@@ -284,7 +296,19 @@ class RawTurtle(TNavigator, TPen):
         self.clear()
         self._position = Vec2D(0, 0)
         self._heading = 0
+        self._degrees = 360.0
         self._pendown = True
+        self._pensize = 1
+        self._pencolor = (0, 0, 0, 255)
+        self._fillcolor = (0, 0, 0, 255)
+        self._is_filling = False
+        self._fill_points = []
+        self._poly_points = None
+        self._visible = self._initial_visible
+        self._actor.is_visible = self._visible
+        self._shape = self._initial_shape
+        self._speed = 3
+        self._undo = []
         self._sync_actor()
 
     def stamp(self):
@@ -366,6 +390,8 @@ class RawTurtle(TNavigator, TPen):
             return self._heading
         self._heading = angle
 
+    settiltangle = tiltangle
+
     def shapetransform(self, t11=None, t12=None, t21=None, t22=None):
         if t11 is None:
             return (1.0, 0.0, 0.0, 1.0)
@@ -413,7 +439,10 @@ class RawTurtle(TNavigator, TPen):
         self._pendown = was_down
 
     def degrees(self, fullcircle=360.0):
-        self._degrees = float(fullcircle)
+        fullcircle = float(fullcircle)
+        if fullcircle <= 0:
+            raise ValueError("fullcircle must be greater than zero")
+        self._degrees = fullcircle
 
     def radians(self):
         self._degrees = 2 * math.pi

@@ -1,6 +1,13 @@
 import math
 
-from miniworlds_turtle import Screen, Turtle
+import pytest
+
+from miniworlds_turtle import Screen, Turtle, TurtleGraphicsError
+
+
+pytestmark = pytest.mark.filterwarnings(
+    r"ignore:\[world_name\]\.run\(\) was not found:UserWarning"
+)
 
 
 def test_turtle_moves_in_centered_coordinate_system():
@@ -71,3 +78,53 @@ def test_clear_removes_only_this_turtles_background_commands():
 
     assert len(screen.world.background.drawing_commands) == 1
     assert screen.world.background.drawing_commands[0]["owner"] == second._owner
+
+
+def test_radians_mode_uses_radians_for_movement_and_towards():
+    screen = Screen(width=200, height=100)
+    turtle = Turtle(screen)
+
+    turtle.radians()
+    turtle.left(math.pi / 2)
+    turtle.forward(20)
+
+    assert turtle.position() == pytest.approx((0, 20))
+    assert turtle.towards(0, 0) == pytest.approx(3 * math.pi / 2)
+
+
+def test_negative_radius_circle_turns_right():
+    turtle = Turtle(Screen())
+
+    turtle.circle(-20, extent=90, steps=12)
+
+    assert turtle.heading() == pytest.approx(270)
+
+
+def test_reset_restores_default_turtle_state_and_clears_undo_history():
+    turtle = Turtle(Screen())
+    turtle.color("red", "blue")
+    turtle.pensize(5)
+    turtle.speed(9)
+    turtle.penup()
+    turtle.hideturtle()
+    turtle.radians()
+    turtle.forward(10)
+
+    turtle.reset()
+
+    assert turtle.position() == (0, 0)
+    assert turtle.heading() == 0
+    assert turtle.isdown()
+    assert turtle.isvisible()
+    assert turtle.pensize() == 1
+    assert turtle.color() == ((0, 0, 0, 255), (0, 0, 0, 255))
+    assert turtle.speed() == 3
+    assert turtle.undobufferentries() == 0
+    assert turtle._degrees == 360
+
+
+def test_setworldcoordinates_rejects_a_zero_sized_coordinate_system():
+    screen = Screen()
+
+    with pytest.raises(TurtleGraphicsError, match="non-zero area"):
+        screen.setworldcoordinates(0, 0, 0, 1)

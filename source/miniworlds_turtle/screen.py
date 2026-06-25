@@ -96,7 +96,10 @@ class TurtleScreen(TurtleScreenBase):
         self._mode = mode
 
     def setworldcoordinates(self, llx, lly, urx, ury):
-        self._world_coordinates = (float(llx), float(lly), float(urx), float(ury))
+        coordinates = tuple(map(float, (llx, lly, urx, ury)))
+        if coordinates[0] == coordinates[2] or coordinates[1] == coordinates[3]:
+            raise TurtleGraphicsError("world coordinates must span a non-zero area")
+        self._world_coordinates = coordinates
         self._mode = "world"
 
     def screensize(self, canvwidth=None, canvheight=None, bg=None):
